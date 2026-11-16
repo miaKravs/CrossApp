@@ -1,37 +1,85 @@
 ﻿
 using Core.Dto;
-using Core.Import;
 using System.Text;
+using Core.Domain;
 
 Console.OutputEncoding = Encoding.UTF8;
 
-string path = args.Length > 0
-    ? args[0]
-    : Path.Combine("data", "sample.csv");
+Console.WriteLine("=== Сценарій 1: успіх ===");
 
-if (!File.Exists(path))
+Order order = Order.Create("C-001");
+
+order.AddLine("P-001", "Кава арабіка", 12.50m, 2);
+order.AddLine("P-002", "Чай чорний", 8.20m, 1);
+
+Console.WriteLine(order);
+
+Console.WriteLine("Рядки замовлення:");
+
+foreach (OrderLine line in order.Lines)
 {
-    Console.WriteLine($"Файл не знайдено: {Path.GetFullPath(path)}");
-    return 1;
+    Console.WriteLine($" {line}");
 }
 
-ImportResult<ProductDto> result = ProductCsvImporter.Load(path);
+Console.WriteLine($"Загальна сума: {order.Total:F2} грн");
 
-Console.WriteLine($"Завантажено записів: {result.Items.Count}");
+order.Confirm();
 
-foreach (ProductDto p in result.Items.Take(5))
+Console.WriteLine($"Замовлення підтверджено: {order.IsConfirmed}");
+
+Console.WriteLine();
+Console.WriteLine("=== Перевірка ToDto / FromDto ===");
+
+OrderDto dto = order.ToDto();
+Order restoredOrder = Order.FromDto(dto);
+
+Console.WriteLine("Відновлене замовлення:");
+Console.WriteLine(restoredOrder);
+
+Console.WriteLine();
+Console.WriteLine("=== Сценарій 2: порушення інваріантів ===");
+
+Order draftOrder = Order.Create("C-002");
+
+TryDo(
+    "порожній ідентифікатор клієнта",
+    () => Order.Create(" "));
+
+TryDo(
+    "нульова кількість товару",
+    () => draftOrder.AddLine("P-003", "Цукор", 2.10m, 0));
+
+TryDo(
+    "від'ємна ціна товару",
+    () => draftOrder.AddLine("P-004", "Молоко", -3.40m, 1));
+
+TryDo(
+    "підтвердження порожнього замовлення",
+    () => draftOrder.Confirm());
+
+draftOrder.AddLine("P-005", "Печиво", 4.75m, 2);
+draftOrder.Confirm();
+
+TryDo(
+    "додавання рядка до підтвердженого замовлення",
+    () => draftOrder.AddLine("P-006", "Шоколад", 5.60m, 1));
+
+Console.WriteLine();
+Console.WriteLine("Стан замовлення після перевірок:");
+Console.WriteLine(draftOrder);
+
+static void TryDo(string title, Action action)
 {
-    Console.WriteLine($" {p.Id,-6} {p.Name,-26} {p.Price,8:F2}");
-}
-
-if (result.Errors.Count > 0)
-{
-    Console.WriteLine($"Пропущено рядків: {result.Errors.Count}");
-
-    foreach (string error in result.Errors)
+    try
     {
-        Console.WriteLine($" ! {error}");
+        action();
+
+        Console.WriteLine(
+            $" {title}: виняток НЕ спрацював — інваріант відсутній!");
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine(
+            $" {title}: {ex.GetType().Name} — {ex.Message}");
     }
 }
-
-return 0;
