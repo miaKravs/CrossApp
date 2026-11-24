@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using Core.Dto;
 
 namespace Core.Domain;
@@ -9,6 +8,8 @@ namespace Core.Domain;
 public sealed class Order
 {
     private readonly List<OrderLine> _lines = [];
+
+    public string Id { get; }
 
     public string CustomerId { get; }
 
@@ -20,19 +21,25 @@ public sealed class Order
     public decimal Total =>
         _lines.Sum(line => line.Price * line.Quantity);
 
-    private Order(string customerId)
+    private Order(string id, string customerId)
     {
+        Id = id;
         CustomerId = customerId;
     }
 
-    public static Order Create(string customerId)
+    public static Order Create(string id, string customerId)
     {
+        if (string.IsNullOrWhiteSpace(id))
+            throw new ArgumentException(
+                "Ідентифікатор замовлення не може бути порожнім",
+                nameof(id));
+
         if (string.IsNullOrWhiteSpace(customerId))
             throw new ArgumentException(
                 "Ідентифікатор клієнта не може бути порожнім",
                 nameof(customerId));
 
-        return new Order(customerId.Trim());
+        return new Order(id.Trim(), customerId.Trim());
     }
 
     public void AddLine(
@@ -43,7 +50,7 @@ public sealed class Order
     {
         if (IsConfirmed)
             throw new InvalidOperationException(
-                $"Замовлення клієнта {CustomerId} вже підтверджене, додавати рядки не можна");
+                "До підтвердженого замовлення не можна додавати товари");
 
         OrderLine line = OrderLine.Create(
             productId,
@@ -69,6 +76,7 @@ public sealed class Order
 
     public OrderDto ToDto() =>
         new(
+            Id,
             CustomerId,
             _lines.Select(line => line.ToDto()).ToList(),
             IsConfirmed);
@@ -82,7 +90,7 @@ public sealed class Order
                 "Список рядків замовлення не може бути відсутнім",
                 nameof(dto));
 
-        Order order = Create(dto.CustomerId);
+        Order order = Create(dto.Id, dto.CustomerId);
 
         foreach (OrderLineDto line in dto.Lines)
         {
@@ -102,7 +110,7 @@ public sealed class Order
     }
 
     public override string ToString() =>
-        $"Замовлення клієнта {CustomerId}: " +
+        $"Замовлення {Id}, клієнт {CustomerId}: " +
         $"{Lines.Count} рядків, сума {Total:F2} грн, " +
         $"підтверджено: {IsConfirmed}";
 }

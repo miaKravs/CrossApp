@@ -1,72 +1,109 @@
 ﻿
-using Core.Dto;
-using System.Text;
+using System;
+using System.IO;
+using System.Linq;
+using Core;
+using Core.Abstractions;
+using Core.Services;
+using Core.Storage;
 using Core.Domain;
 
-Console.OutputEncoding = Encoding.UTF8;
+Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-Console.WriteLine("=== Сценарій 1: успіх ===");
+bool useFile = args.Contains("--file");
 
-Order order = Order.Create("C-001");
+string dataPath = Path.GetFullPath(
+    Path.Combine(
+        AppContext.BaseDirectory,
+        "..",
+        "..",
+        "..",
+        "..",
+        "..",
+        "data",
+        "orders.json"));
 
-order.AddLine("P-001", "Кава арабіка", 12.50m, 2);
-order.AddLine("P-002", "Чай чорний", 8.20m, 1);
+IOrderStore store = useFile
+    ? new FileOrderStore(dataPath)
+    : new InMemoryOrderStore(SampleData.Orders());
 
-Console.WriteLine(order);
+OrderService service = new(store);
 
-Console.WriteLine("Рядки замовлення:");
+Console.WriteLine($"Сховище: {store.GetType().Name}");
 
-foreach (OrderLine line in order.Lines)
+Console.WriteLine();
+
+try
 {
-    Console.WriteLine($" {line}");
+    Console.WriteLine("=== Створення замовлення ===");
+
+    Order created = service.CreateOrder("C-101");
+
+    Console.WriteLine($"Створено замовлення: {created.Id}");
+
+    service.AddLine(
+        created.Id,
+        "P-101",
+        "Кабель UTP cat6",
+        50.00m,
+        50);
+
+    service.AddLine(
+        created.Id,
+        "P-102",
+        "Конектор RJ-45",
+        2.50m,
+        20);
+
+    Console.WriteLine("До замовлення додано дві позиції.");
+
+    service.Confirm(created.Id);
+
+    Console.WriteLine("Замовлення підтверджено.");
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Список замовлень ===");
+
+    foreach (Order order in service.All())
+    {
+        Console.WriteLine(
+            $" {order.Id} | {order.CustomerId} | " +
+            $"{order.Total:F2} грн | " +
+            $"Підтверджено: {order.IsConfirmed}");
+    }
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Пошук замовлення ===");
+
+    Order? found = service.Find(created.Id);
+
+    if (found is not null)
+        Console.WriteLine(found);
+    else
+        Console.WriteLine("Замовлення не знайдено.");
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Сценарій відмови ===");
+
+    TryDo(
+        "додавання дубліката замовлення",
+        () => store.Add(created));
+
+    TryDo(
+        "пошук неіснуючого замовлення",
+        () => service.Confirm("NOT-FOUND"));
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Завершення роботи ===");
 }
-
-Console.WriteLine($"Загальна сума: {order.Total:F2} грн");
-
-order.Confirm();
-
-Console.WriteLine($"Замовлення підтверджено: {order.IsConfirmed}");
-
-Console.WriteLine();
-Console.WriteLine("=== Перевірка ToDto / FromDto ===");
-
-OrderDto dto = order.ToDto();
-Order restoredOrder = Order.FromDto(dto);
-
-Console.WriteLine("Відновлене замовлення:");
-Console.WriteLine(restoredOrder);
-
-Console.WriteLine();
-Console.WriteLine("=== Сценарій 2: порушення інваріантів ===");
-
-Order draftOrder = Order.Create("C-002");
-
-TryDo(
-    "порожній ідентифікатор клієнта",
-    () => Order.Create(" "));
-
-TryDo(
-    "нульова кількість товару",
-    () => draftOrder.AddLine("P-003", "Цукор", 2.10m, 0));
-
-TryDo(
-    "від'ємна ціна товару",
-    () => draftOrder.AddLine("P-004", "Молоко", -3.40m, 1));
-
-TryDo(
-    "підтвердження порожнього замовлення",
-    () => draftOrder.Confirm());
-
-draftOrder.AddLine("P-005", "Печиво", 4.75m, 2);
-draftOrder.Confirm();
-
-TryDo(
-    "додавання рядка до підтвердженого замовлення",
-    () => draftOrder.AddLine("P-006", "Шоколад", 5.60m, 1));
-
-Console.WriteLine();
-Console.WriteLine("Стан замовлення після перевірок:");
-Console.WriteLine(draftOrder);
+catch (Exception ex)
+{
+    Console.WriteLine($"Помилка: {ex.Message}");
+}
 
 static void TryDo(string title, Action action)
 {
@@ -75,11 +112,11 @@ static void TryDo(string title, Action action)
         action();
 
         Console.WriteLine(
-            $" {title}: виняток НЕ спрацював — інваріант відсутній!");
+            $"{title}: операція виконана.");
     }
     catch (Exception ex)
     {
         Console.WriteLine(
-            $" {title}: {ex.GetType().Name} — {ex.Message}");
+            $"{title}: {ex.GetType().Name} — {ex.Message}");
     }
 }

@@ -1,10 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace Core.Dto;
+﻿namespace Core.Dto;
 
 public record OrderDto(
+    string Id,
     string CustomerId,
     IReadOnlyList<OrderLineDto> Lines,
     bool IsConfirmed);
