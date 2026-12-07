@@ -7,6 +7,9 @@ using Core.Services;
 using Core.Storage;
 using Core.Events;
 using Core.Domain;
+using Core.Reports;
+
+
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
@@ -29,152 +32,161 @@ IOrderStore store = useFile
 
 OrderService service = new(store);
 
-string logPath = Path.Combine(
-    AppContext.BaseDirectory,
-    "logs",
-    "app.log");
+IReadOnlyList<Order> items = service.All();
 
-Directory.CreateDirectory(
-    Path.GetDirectoryName(logPath)!);
+string command = args.FirstOrDefault(
+    a => !a.StartsWith("--")) ?? "report-top";
 
-Console.WriteLine($"Сховище: {store.GetType().Name}");
-Console.WriteLine();
-
-Order silentOrder = service.CreateOrder("C-102");
-
-void OnOrderChanged(
-    object? sender,
-    OrderChangedEventArgs e)
+switch (command)
 {
-    string line =
-        $"{e.At:HH:mm:ss} {e.Kind,-16} " +
-        $"{e.OrderId} | позицій: {e.LinesCount} | " +
-        $"сума: {e.Total:F2} грн";
+    case "report-top":
+        PrintCustomers(ReportService.TopCustomers(items, 5));
+        break;
 
-    Console.WriteLine(line);
+    case "report-high":
+        PrintOrders(ReportService.HighValue(items, 500m));
+        break;
 
-    try
+    case "report-groups":
+        foreach (var group in ReportService.ByStatus(items))
+        {
+            Console.WriteLine(
+                $"{group.Status,-20} замовлень: {group.Count,3} " +
+                $"сума: {group.Total,10:F2} грн");
+        }
+        break;
+
+    case "report-sum":
+        {
+            var totals = ReportService.Totals(items);
+
+            Console.WriteLine(
+                $"Замовлень: {totals.Items}, " +
+                $"загальна сума: {totals.Total:F2} грн, " +
+                $"середній чек: {totals.Average:F2} грн, " +
+                $"максимальне замовлення: {totals.Max:F2} грн");
+            break;
+        }
+
+    case "demo-deferred":
+        {
+            var demo = DeferredExecutionDemo.Run();
+
+            Console.WriteLine($"До зміни джерела: {demo.Before}");
+            Console.WriteLine($"Після додавання замовлення: {demo.After}");
+            Console.WriteLine(
+                $"Елементів у знімку після очищення джерела: {demo.SnapshotCount}");
+            Console.WriteLine(
+                $"Елементів у джерелі після очищення: {demo.SourceCount}");
+            break;
+        }
+
+    case "demo-empty":
+        {
+            Order[] empty = [];
+
+            var emptyReport = ReportService.HighValue(empty, 500m);
+            var emptyTotals = ReportService.Totals(empty);
+
+            Console.WriteLine($"Замовлень у звіті: {emptyReport.Count}");
+            Console.WriteLine(
+                $"Замовлень: {emptyTotals.Items}, " +
+                $"загальна сума: {emptyTotals.Total:F2} грн, " +
+                $"середній чек: {emptyTotals.Average:F2} грн, " +
+                $"максимальне замовлення: {emptyTotals.Max:F2} грн");
+            break;
+        }
+
+    case "demo-events":
+        RunEventsDemo(service);
+        break;
+
+    default:
+        Console.WriteLine(
+            "Доступні команди: report-top, report-high, " +
+            "report-groups, report-sum, demo-deferred, demo-empty, demo-events");
+        break;
+}
+
+static void PrintCustomers(IReadOnlyList<CustomerSummary> customers)
+{
+    Console.WriteLine("Клієнт      Замовлень       Загальна сума");
+
+    foreach (var customer in customers)
     {
-        File.AppendAllText(
-            logPath,
-            line + Environment.NewLine);
-    }
-    catch (IOException ex)
-    {
-        Console.WriteLine($"Помилка запису журналу: {ex.Message}");
-    }
-    catch (UnauthorizedAccessException ex)
-    {
-        Console.WriteLine($"Немає доступу до журналу: {ex.Message}");
+        Console.WriteLine(
+            $"{customer.CustomerId,-12} {customer.OrdersCount,5} " +
+            $"{customer.Total,18:F2} грн");
     }
 }
 
-service.Changed += OnOrderChanged;
-
-int changes = 0;
-
-EventHandler<OrderChangedEventArgs> counterHandler =
-    (_, _) => changes++;
-
-service.Changed += counterHandler;
-
-try
+static void PrintOrders(IReadOnlyList<OrderReportLine> orders)
 {
-    Console.WriteLine("=== Створення замовлення ===");
+    Console.WriteLine("Замовлення   Клієнт       Сума          Статус");
 
-    Order created = service.CreateOrder("C-101");
+    foreach (var order in orders)
+    {
+        string status = order.IsConfirmed
+            ? "Підтверджено"
+            : "Не підтверджено";
 
-    Console.WriteLine($"Створено замовлення: {created.Id}");
+        Console.WriteLine(
+            $"{order.OrderId,-12} {order.CustomerId,-12} " +
+            $"{order.Total,10:F2} грн  {status}");
+    }
+}
 
-    Console.WriteLine();
+static void RunEventsDemo(OrderService service)
+{
+    string logPath = Path.Combine(
+        AppContext.BaseDirectory,
+        "logs",
+        "app.log");
 
-    Console.WriteLine("=== Додавання позицій ===");
+    Directory.CreateDirectory(Path.GetDirectoryName(logPath)!);
 
-    service.AddLine(
-        created.Id,
-        "P-101",
-        "Кабель UTP cat6",
-        50.00m,
-        50);
+    void OnOrderChanged(object? sender, OrderChangedEventArgs e)
+    {
+        string line =
+            $"{e.At:HH:mm:ss} {e.Kind,-16} " +
+            $"{e.OrderId} | позицій: {e.LinesCount} | " +
+            $"сума: {e.Total:F2} грн";
 
-    service.AddLine(
-        created.Id,
-        "P-102",
-        "Конектор RJ-45",
-        2.50m,
-        20);
+        Console.WriteLine(line);
 
-    Console.WriteLine();
+        File.AppendAllText(logPath, line + Environment.NewLine);
+    }
 
-    Console.WriteLine("=== Підтвердження замовлення ===");
+    int changes = 0;
 
-    service.Confirm(created.Id);
+    EventHandler<OrderChangedEventArgs> counterHandler =
+        (_, _) => changes++;
 
-    Console.WriteLine();
-
-    Console.WriteLine($"Подій отримано: {changes}");
-
-    Console.WriteLine();
-
-    Console.WriteLine("=== Сценарій відмови ===");
-
-    int changesBeforeError = changes;
+    service.Changed += OnOrderChanged;
+    service.Changed += counterHandler;
 
     try
     {
+        Order order = service.CreateOrder("C-DEMO");
+
         service.AddLine(
-            created.Id,
-            "P-103",
-            "Миша",
-            300.00m,
-            1);
+            order.Id,
+            "P-DEMO",
+            "Тестовий товар",
+            100m,
+            2);
+
+        service.Confirm(order.Id);
+
+        Console.WriteLine($"Отримано подій: {changes}");
+
+        service.Changed -= OnOrderChanged;
+
+        
     }
-    catch (Exception ex)
+    finally
     {
-        Console.WriteLine(
-            $"Помилка: {ex.GetType().Name} — {ex.Message}");
+        service.Changed -= OnOrderChanged;
+        service.Changed -= counterHandler;
     }
-
-    Console.WriteLine($"Подій до помилки: {changesBeforeError}");
-    Console.WriteLine($"Подій після помилки: {changes}");
-
-    Console.WriteLine();
-
-    Console.WriteLine("=== Перевірка відписки ===");
-
-    service.Changed -= OnOrderChanged;
-
-    service.AddLine(
-        silentOrder.Id,
-        "P-104",
-        "Клавіатура",
-        800.00m,
-        1);
-
-    Console.WriteLine(
-        $"Додано позицію до замовлення {silentOrder.Id}.");
-
-    Console.WriteLine(
-        $"Подій отримано після відписки: {changes}");
-
-    Console.WriteLine();
-
-    Console.WriteLine("=== Пошук замовлень ===");
-
-    IReadOnlyList<Order> filtered = service.FindAll(
-        order => order.Total < 100m);
-
-    foreach (Order order in filtered)
-    {
-        Console.WriteLine(
-            $"{order.Id} | {order.Total:F2} грн");
-    }
-
-    Console.WriteLine();
-
-    Console.WriteLine("=== Завершення роботи ===");
-}
-finally
-{
-    service.Changed -= counterHandler;
 }

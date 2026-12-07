@@ -1,0 +1,104 @@
+[
+  {
+    "Id": "09DF5F87",
+    "CustomerId": "C-101",
+    "Lines": [
+      {
+        "ProductId": "P-101",
+        "Name": "\u041A\u0430\u0431\u0435\u043B\u044C UTP cat6",
+        "Price": 50.00,
+        "Quantity": 50
+      },
+      {
+        "ProductId": "P-102",
+        "Name": "\u041A\u043E\u043D\u0435\u043A\u0442\u043E\u0440 RJ-45",
+        "Price": 2.50,
+        "Quantity": 20
+      }
+    ],
+    "IsConfirmed": true
+  },
+  {
+    "Id": "0125D231",
+    "CustomerId": "C-101",
+    "Lines": [
+      {
+        "ProductId": "P-101",
+        "Name": "\u041A\u0430\u0431\u0435\u043B\u044C UTP cat6",
+        "Price": 50.00,
+        "Quantity": 50
+      },
+      {
+        "ProductId": "P-102",
+        "Name": "\u041A\u043E\u043D\u0435\u043A\u0442\u043E\u0440 RJ-45",
+        "Price": 2.50,
+        "Quantity": 20
+      }
+    ],
+    "IsConfirmed": true
+  },
+  {
+    "Id": "2AA95F73",
+    "CustomerId": "C-102",
+    "Lines": [
+      {
+        "ProductId": "P-104",
+        "Name": "\u041A\u043B\u0430\u0432\u0456\u0430\u0442\u0443\u0440\u0430",
+        "Price": 800.00,
+        "Quantity": 1
+      }
+    ],
+    "IsConfirmed": false
+  },
+  {
+    "Id": "2CD4EFB6",
+    "CustomerId": "C-101",
+    "Lines": [
+      {
+        "ProductId": "P-101",
+        "Name": "\u041A\u0430\u0431\u0435\u043B\u044C UTP cat6",
+        "Price": 50.00,
+        "Quantity": 50
+      },
+      {
+        "ProductId": "P-102",
+        "Name": "\u041A\u043E\u043D\u0435\u043A\u0442\u043E\u0440 RJ-45",
+        "Price": 2.50,
+        "Quantity": 20
+      }
+    ],
+    "IsConfirmed": true
+  },
+  {
+    "Id": "7A28D934",
+    "CustomerId": "C-102",
+    "Lines": [
+      {
+        "ProductId": "P-104",
+        "Name": "\u041A\u043B\u0430\u0432\u0456\u0430\u0442\u0443\u0440\u0430",
+        "Price": 800.00,
+        "Quantity": 1
+      }
+    ],
+    "IsConfirmed": false
+  },
+  {
+    "Id": "4A1B4061",
+    "CustomerId": "C-101",
+    "Lines": [
+      {
+        "ProductId": "P-101",
+        "Name": "\u041A\u0430\u0431\u0435\u043B\u044C UTP cat6",
+        "Price": 50.00,
+        "Quantity": 50
+      },
+      {
+        "ProductId": "P-102",
+        "Name": "\u041A\u043E\u043D\u0435\u043A\u0442\u043E\u0440 RJ-45",
+        "Price": 2.50,
+        "Quantity": 20
+      }
+    ],
+    "IsConfirmed": true
+  }
+]
