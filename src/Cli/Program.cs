@@ -1,11 +1,11 @@
-﻿
-using System;
+﻿using System;
 using System.IO;
 using System.Linq;
 using Core;
 using Core.Abstractions;
 using Core.Services;
 using Core.Storage;
+using Core.Events;
 using Core.Domain;
 
 Console.OutputEncoding = System.Text.Encoding.UTF8;
@@ -29,9 +29,54 @@ IOrderStore store = useFile
 
 OrderService service = new(store);
 
-Console.WriteLine($"Сховище: {store.GetType().Name}");
+string logPath = Path.Combine(
+    AppContext.BaseDirectory,
+    "logs",
+    "app.log");
 
+Directory.CreateDirectory(
+    Path.GetDirectoryName(logPath)!);
+
+Console.WriteLine($"Сховище: {store.GetType().Name}");
 Console.WriteLine();
+
+Order silentOrder = service.CreateOrder("C-102");
+
+void OnOrderChanged(
+    object? sender,
+    OrderChangedEventArgs e)
+{
+    string line =
+        $"{e.At:HH:mm:ss} {e.Kind,-16} " +
+        $"{e.OrderId} | позицій: {e.LinesCount} | " +
+        $"сума: {e.Total:F2} грн";
+
+    Console.WriteLine(line);
+
+    try
+    {
+        File.AppendAllText(
+            logPath,
+            line + Environment.NewLine);
+    }
+    catch (IOException ex)
+    {
+        Console.WriteLine($"Помилка запису журналу: {ex.Message}");
+    }
+    catch (UnauthorizedAccessException ex)
+    {
+        Console.WriteLine($"Немає доступу до журналу: {ex.Message}");
+    }
+}
+
+service.Changed += OnOrderChanged;
+
+int changes = 0;
+
+EventHandler<OrderChangedEventArgs> counterHandler =
+    (_, _) => changes++;
+
+service.Changed += counterHandler;
 
 try
 {
@@ -40,6 +85,10 @@ try
     Order created = service.CreateOrder("C-101");
 
     Console.WriteLine($"Створено замовлення: {created.Id}");
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Додавання позицій ===");
 
     service.AddLine(
         created.Id,
@@ -55,68 +104,77 @@ try
         2.50m,
         20);
 
-    Console.WriteLine("До замовлення додано дві позиції.");
+    Console.WriteLine();
+
+    Console.WriteLine("=== Підтвердження замовлення ===");
 
     service.Confirm(created.Id);
 
-    Console.WriteLine("Замовлення підтверджено.");
-
     Console.WriteLine();
 
-    Console.WriteLine("=== Список замовлень ===");
-
-    foreach (Order order in service.All())
-    {
-        Console.WriteLine(
-            $" {order.Id} | {order.CustomerId} | " +
-            $"{order.Total:F2} грн | " +
-            $"Підтверджено: {order.IsConfirmed}");
-    }
-
-    Console.WriteLine();
-
-    Console.WriteLine("=== Пошук замовлення ===");
-
-    Order? found = service.Find(created.Id);
-
-    if (found is not null)
-        Console.WriteLine(found);
-    else
-        Console.WriteLine("Замовлення не знайдено.");
+    Console.WriteLine($"Подій отримано: {changes}");
 
     Console.WriteLine();
 
     Console.WriteLine("=== Сценарій відмови ===");
 
-    TryDo(
-        "додавання дубліката замовлення",
-        () => store.Add(created));
+    int changesBeforeError = changes;
 
-    TryDo(
-        "пошук неіснуючого замовлення",
-        () => service.Confirm("NOT-FOUND"));
+    try
+    {
+        service.AddLine(
+            created.Id,
+            "P-103",
+            "Миша",
+            300.00m,
+            1);
+    }
+    catch (Exception ex)
+    {
+        Console.WriteLine(
+            $"Помилка: {ex.GetType().Name} — {ex.Message}");
+    }
+
+    Console.WriteLine($"Подій до помилки: {changesBeforeError}");
+    Console.WriteLine($"Подій після помилки: {changes}");
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Перевірка відписки ===");
+
+    service.Changed -= OnOrderChanged;
+
+    service.AddLine(
+        silentOrder.Id,
+        "P-104",
+        "Клавіатура",
+        800.00m,
+        1);
+
+    Console.WriteLine(
+        $"Додано позицію до замовлення {silentOrder.Id}.");
+
+    Console.WriteLine(
+        $"Подій отримано після відписки: {changes}");
+
+    Console.WriteLine();
+
+    Console.WriteLine("=== Пошук замовлень ===");
+
+    IReadOnlyList<Order> filtered = service.FindAll(
+        order => order.Total < 100m);
+
+    foreach (Order order in filtered)
+    {
+        Console.WriteLine(
+            $"{order.Id} | {order.Total:F2} грн");
+    }
 
     Console.WriteLine();
 
     Console.WriteLine("=== Завершення роботи ===");
 }
-catch (Exception ex)
+finally
 {
-    Console.WriteLine($"Помилка: {ex.Message}");
-}
-
-static void TryDo(string title, Action action)
-{
-    try
-    {
-        action();
-
-        Console.WriteLine(
-            $"{title}: операція виконана.");
-    }
-    catch (Exception ex)
-    {
-        Console.WriteLine(
-            $"{title}: {ex.GetType().Name} — {ex.Message}");
-    }
+    service.Changed -= counterHandler;
 }
